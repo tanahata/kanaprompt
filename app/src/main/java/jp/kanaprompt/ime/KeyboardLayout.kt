@@ -62,12 +62,26 @@ class KeyboardLayout {
 
     fun isShiftActive(key: String): Boolean = (key == "⇧" || key == "⇪") && shift != 0
 
-    // The two weighted QWERTY rows each total 10 units.
-    private val qwertyShiftWeights = floatArrayOf(1.5f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1.5f)
-    private val qwertyBottomWeights = floatArrayOf(1.5f, 1f, 1f, 4f, 1f, 1.5f)
-    private fun weights(row: Int): FloatArray? = if (alphabetic) when (row) {
-        2 -> qwertyShiftWeights
-        3 -> qwertyBottomWeights
+    // Accumulate in key units before dividing to preserve rounding at hit boundaries.
+    private class WeightedRow(vararg weights: Float) {
+        val starts = FloatArray(weights.size + 1)
+        val widths = FloatArray(weights.size)
+
+        init {
+            var left = 0f
+            for (i in weights.indices) {
+                left += weights[i]
+                starts[i + 1] = left / 10f
+                widths[i] = weights[i] / 10f
+            }
+        }
+    }
+
+    private val qwertyShiftRow = WeightedRow(1.5f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1.5f)
+    private val qwertyBottomRow = WeightedRow(1.5f, 1f, 1f, 4f, 1f, 1.5f)
+    private fun weightedRow(row: Int): WeightedRow? = if (alphabetic) when (row) {
+        2 -> qwertyShiftRow
+        3 -> qwertyBottomRow
         else -> null
     } else null
 
@@ -75,20 +89,19 @@ class KeyboardLayout {
     fun keyStart(row: Int, column: Int): Float {
         // Gboard US home row: nine 1/10-width keys, inset by half a key.
         if (alphabetic && symbols == 0 && row == 1) return (0.5f + column) / 10f
-        val weights = weights(row) ?: return column.toFloat() / rows[row].size
-        var left = 0f
-        for (i in 0 until column) left += weights[i]
-        return left / 10f
+        val weighted = weightedRow(row) ?: return column.toFloat() / rows[row].size
+        return weighted.starts[column.coerceAtLeast(0)]
     }
 
     fun keyWidth(row: Int, column: Int): Float {
         if (alphabetic && symbols == 0 && row == 1) return 0.1f
-        val weights = weights(row) ?: return 1f / rows[row].size
-        return weights[column] / 10f
+        val weighted = weightedRow(row) ?: return 1f / rows[row].size
+        return weighted.widths[column]
     }
 
     fun keyIndex(row: Int, x: Float): Int = rows[row].indices.firstOrNull {
-        x >= keyStart(row, it) && x < keyStart(row, it) + keyWidth(row, it)
+        val start = keyStart(row, it)
+        x >= start && x < start + keyWidth(row, it)
     } ?: -1
 
     fun toggleMode() {
