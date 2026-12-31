@@ -6,6 +6,23 @@ public class KeyboardLayoutCheck {
         if (!java.util.Objects.equals(actual, expected))
             throw new AssertionError("Expected " + expected + ", got " + actual);
     }
+    static void checkWeightedRow(KeyboardLayout k, int row, int... edges) {
+        // Edges are in half-key units. Check the exact floats used for drawing and hits.
+        equal(k.getRows().get(row).size(), edges.length - 1);
+        float previousEnd = 0f;
+        for (int col = 0; col < edges.length - 1; col++) {
+            float start = edges[col] / 20f;
+            float width = (edges[col + 1] - edges[col]) / 20f;
+            equal(k.keyStart(row, col), start);
+            equal(k.keyWidth(row, col), width);
+            equal(k.keyIndex(row, Math.nextDown(start)), col - 1);
+            // At 0.65f the previous key still wins due to rounding of start + width.
+            equal(k.keyIndex(row, start), start < previousEnd ? col - 1 : col);
+            equal(k.keyIndex(row, Math.nextUp(start)), col);
+            previousEnd = start + width;
+        }
+        equal(k.keyIndex(row, 1f), -1);
+    }
     static void checkGeometry(KeyboardLayout k) {
         for (int row = 0; row < k.getRows().size(); row++) {
             float end = k.keyStart(row, 0);
@@ -24,10 +41,15 @@ public class KeyboardLayoutCheck {
                 equal(k.keyIndex(row, 1 - inset / 2), -1);
             }
         }
+        if (k.getRows().get(0).size() == 10) {
+            checkWeightedRow(k, 2, 0, 3, 5, 7, 9, 11, 13, 15, 17, 20);
+            checkWeightedRow(k, 3, 0, 3, 5, 7, 15, 17, 20);
+        }
     }
 
     public static void main(String[] args) {
         KeyboardLayout k = new KeyboardLayout();
+        checkGeometry(k);
         equal(k.displayLabel("あ1"), "1");
         equal(k.displayLabel("あa"), "a");
         equal(k.getKeyAreaHeightDp(), 236);
@@ -57,6 +79,7 @@ public class KeyboardLayoutCheck {
         equal(k.options("q"), null);
         equal(k.press("⇧", 0), null);
         equal(String.join("", k.getRows().get(0)), "QWERTYUIOP");
+        checkGeometry(k);
         equal(k.displayLabel("空白"), "");
         equal(k.press("Q", 0), "Q");
         equal(String.join("", k.getRows().get(0)), "qwertyuiop");
@@ -103,6 +126,7 @@ public class KeyboardLayoutCheck {
         equal(k.getRows().get(0).get(1), "あ");
         equal(k.press("あ1", 0), null);
         equal(k.getRows().get(3).get(1), "()[]");
+        checkGeometry(k);
         equal(k.displayLabel("かな"), "あ");
         equal(k.press("1", 0), "1");
         equal(k.press("あa", 0), null);
